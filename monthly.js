@@ -17,15 +17,16 @@ function render(data,metric){
  const dialog=$('monthlyDialog'),root=$('monthlyContent');root.replaceChildren();
  const add=(tag,text,parent=root,cls='')=>{const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;parent.append(e);return e};
  add('div',data.demo?t.example:t.real,root,'monthly-kicker');add('h2',t.heading);
- const controls=add('div','',root,'monthly-controls'),ml=add('label',t.month,controls),month=add('input','',ml);month.type='month';month.id='monthlyMonth';month.min='2005-02';month.max=monthKey(Date.now());
+ const controls=add('div','',root,'monthly-controls'),ml=add('label',t.month,controls),month=add('input','',ml);month.type='month';month.placeholder='YYYY-MM';month.pattern='[0-9]{4}-[0-9]{2}';month.id='monthlyMonth';month.min='2005-02';month.max=monthKey(Date.now());
  const dl=add('label',t.period,controls),day=add('select','',dl);day.id='monthlyDay';
  const valid=data.events.filter(e=>e.time&&Number.isFinite(Date.parse(e.time))&&Date.parse(e.time)<=Date.now()&&Date.parse(e.time)>=monthStart('2005-02'));
  let latest=0;for(const e of valid)latest=Math.max(latest,Date.parse(e.time));month.value=latest?monthKey(latest):month.max;
- const cl=add('label','',root,'monthly-confirm'),check=add('input','',cl);check.type='checkbox';check.checked=!!data.demo;cl.append(document.createTextNode(t.confirm));
+ const cl=add('label','',root,'monthly-confirm'),check=add('input','',cl);check.type='checkbox';check.checked=!!data.demo;check.disabled=!!data.parseErrors;cl.append(document.createTextNode(t.confirm));
  const result=add('div','',root,'monthly-result'),notice=add('p',t.warning,root,'monthly-note'),download=add('button',t.download,root,'monthly-save');download.type='button';let current=null;
  const percent=r=>!check.checked?'—':r.before?((r.after-r.before)>0?'+':'')+fmt(Math.round((r.after-r.before)/r.before*100))+'%':r.after?t.base:'0';
- function resetDays(){day.replaceChildren();const key=month.value;if(!key||key<'2005-02'||key>month.max)return;const current=key===month.max;const max=Math.min(monthDays(key),monthDays(previousMonth(key)),current?new Date().getUTCDate()-1:31);if(!current){const opt=add('option',t.complete,day);opt.value='0'}for(let i=1;i<=max;i++){const opt=add('option',t.same+' '+i,day);opt.value=String(i)}if(current&&max>0)day.value=String(max)}
- function update(){result.replaceChildren();download.disabled=true;current=null;if(!month.value||month.value<'2005-02'||month.value>month.max)return;if(month.value===month.max&&!day.value){add('p',t.future,result);return}
+ function validKey(key){try{return key>='2005-02'&&key<=month.max&&Number.isFinite(monthStart(key))}catch{return false}}
+ function resetDays(){day.replaceChildren();const key=month.value;if(!validKey(key))return;const current=key===month.max;const max=Math.min(monthDays(key),monthDays(previousMonth(key)),current?new Date().getUTCDate()-1:31);if(!current){const opt=add('option',t.complete,day);opt.value='0'}for(let i=1;i<=max;i++){const opt=add('option',t.same+' '+i,day);opt.value=String(i)}if(current&&max>0)day.value=String(max)}
+ function update(){result.replaceChildren();download.disabled=true;current=null;if(!validKey(month.value))return;if(month.value===month.max&&!day.value){add('p',t.future,result);return}
  const c=compareMonths(data.events,data.seen||[],month.value,Number(day.value));current=c;add('div',label(c.prior)+' → '+label(c.key),result,'monthly-period');if(c.limit)add('p',t.same+' '+c.limit,result,'monthly-note');
  if(!c.rows.length){add('p',t.empty,result);return}
  for(const r of c.rows){const card=add('div','',result,'monthly-metric');const top=add('div','',card,'monthly-metric-top');add('strong',metric(r.type)[0],top);add('span',percent(r),top,'monthly-percent');const values=add('div','',card,'monthly-values');const max=Math.max(1,r.before,r.after);
