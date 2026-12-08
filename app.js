@@ -32,6 +32,7 @@ const opts = {
 let overlayHistoryOpen=false;
 const resultsByPlatform=new Map();
 let platform='instagram',current=null,year=null,stories=[],index=0,playing=false,tickId=null,elapsed=0,stepMs=7200,warning=[],backdropReady=false,backdropLayer=0,backdropTimer=null;
+let monthlyMode=false;
 let stopSharedStory=()=>{},clockLast=0;
 const metricInfo={likes:['♥','Curtidas','Interações registradas'],saved:['▣','Salvos / favoritos','Itens salvos registrados'],watched:['▷','Vídeos assistidos','Registros de visualização (não vídeos únicos)'],shares:['↗','Compartilhamentos','Ações de compartilhamento registradas'],comments:['✎','Comentários','Comentários registrados'],posts:['▧','Posts no feed','Posts identificados no feed'],reels:['◉','Reels publicados','Reels identificados'],storyPosts:['◎','Stories publicados','Stories publicados identificados'],stories:['◎','Interações em Stories','Interações identificadas'],following:['＋','Contas seguidas','Registros de seguir'],followers:['◎','Novos seguidores','Registros de seguidores'],searches:['⌕','Pesquisas','Buscas registradas'],downvotes:['−','Votos negativos','Votos negativos encontrados'],listens:['♫','Reproduções musicais','Registros de reprodução de faixas (inclui reproduções parciais)'],podcasts:['◉','Episódios reproduzidos','Registros de episódios identificados'],minutes:['◷','Minutos de reprodução','Tempo acumulado de áudio encontrado no arquivo, não tempo de tela']};
 function selectPlatform(next){
@@ -263,10 +264,10 @@ function loadResult(data){
  if(!data||!opts[data.platform]){error(l('errorUnknown','O arquivo não pôde ser identificado.'));return;}
  if(data.platform!==platform)selectPlatform(data.platform);
  current=data;if(!data.demo)resultsByPlatform.set(platform,data);updateResume();const years=[...new Set(data.events.filter(e=>e.time).map(e=>new Date(e.time).getUTCFullYear()))].filter(y=>y>=2005&&y<=2100).sort((a,b)=>b-a);
- if(!years.length){year=new Date().getUTCFullYear();$('yearSelect').innerHTML='<option>'+year+'</option>';$('processing').classList.add('hidden');$('errorBox').classList.add('hidden');openDashboard();return;}
+ if(!years.length){year=new Date().getUTCFullYear();$('yearSelect').innerHTML='<option>'+year+'</option>';$('processing').classList.add('hidden');$('errorBox').classList.add('hidden');if(monthlyMode){openMonthly(current);return;}openDashboard();return;}
  year=years.includes(new Date().getUTCFullYear())?new Date().getUTCFullYear():years[0];
  $('yearSelect').innerHTML=years.map(y=>'<option value="'+y+'">'+y+'</option>').join('');$('yearSelect').value=String(year);
- $('processing').classList.add('hidden');$('errorBox').classList.add('hidden');updateResume();openRecap();
+ $('processing').classList.add('hidden');$('errorBox').classList.add('hidden');updateResume();if(monthlyMode){openMonthly(current);return;}openRecap();
 }
 function error(message){$('processing').classList.add('hidden');$('errorBox').textContent=message;$('errorBox').classList.remove('hidden');}
 function analyzeFiles(files){
@@ -284,6 +285,7 @@ function analyzeFiles(files){
  w.postMessage({action:'analyze',platform,files:[...files]});
 }
 function demo(fromHome=false){
+ if(fromHome)setMonthlyMode(false);else if(monthlyMode){window.REEECAP_MONTHLY?.demo(metric);return;}
  // A prévia da home acompanha a rede que ela mostra; no estúdio usa a rede escolhida.
  if(fromHome && opts[document.body.dataset.theme])selectPlatform(document.body.dataset.theme);
  const types=platform==='spotify'?['listens','podcasts']:platform==='facebook'?['posts','comments','likes','saved']:platform==='reddit'?['posts','comments','likes','saved','downvotes']:platform==='youtube'?['watched','searches']:platform==='tiktok'?['watched','likes','saved','shares','comments']:['likes','saved','comments','stories','following','posts'];
@@ -352,7 +354,17 @@ const ambientMusic=new Audio();ambientMusic.loop=true;ambientMusic.volume=.30;am
 function setLocalTrack(file){if(!file||!file.type.startsWith('audio/')&&!/\.(mp3|wav|m4a|ogg)$/i.test(file.name))return; if(localTrackUrl)URL.revokeObjectURL(localTrackUrl);localTrackUrl=URL.createObjectURL(file);ambientMusic.src=localTrackUrl;window.REEECAP_MUSIC_FILE=file;musicOn=true;const b=$('musicToggle');if(b){b.classList.add('sound-on');b.setAttribute('aria-pressed','true');b.title=file.name;}ambientMusic.play().catch(()=>{musicOn=false;b?.setAttribute('aria-pressed','false');});}
 window.REEECAP_SET_BUILTIN_MUSIC=(url)=>{if(localTrackUrl){URL.revokeObjectURL(localTrackUrl);localTrackUrl=null;}ambientMusic.pause();ambientMusic.src=url;window.REEECAP_MUSIC_FILE=null;if(musicOn)ambientMusic.play().catch(()=>{});};
 function toggleMusic(){musicOn=!musicOn;const b=$('musicToggle');if(b){b.setAttribute('aria-pressed',String(musicOn));b.setAttribute('aria-label',musicOn?'Desativar música':'Ativar música');b.classList.toggle('sound-on',musicOn);}if(musicOn){const uri=window.REEECAP_MUSIC_FILE?localTrackUrl:window.REEECAP_MUSIC5?.src(window.REEECAP_MUSIC5.forPlatform(platform));if(!uri){musicOn=false;if(b){b.setAttribute('aria-pressed','false');b.title='Trilha ainda não instalada';}return;}if(ambientMusic.src!==new URL(uri,document.baseURI).href)ambientMusic.src=uri;ambientMusic.play().catch(()=>{musicOn=false;if(b)b.setAttribute('aria-pressed','false');});}else ambientMusic.pause();}
+function setMonthlyMode(on){monthlyMode=on;document.body.dataset.recapMode=on?'monthly':'annual';$('monthlyImportHint').hidden=!on;}
+function openMonthly(data){if(data)window.REEECAP_MONTHLY?.render(data,metric);}
 function init(){
+ $('monthlyMode')?.addEventListener('click',()=>{setMonthlyMode(true);$('plataformas').scrollIntoView({block:'start'});});
+ $('annualMode')?.addEventListener('click',()=>{setMonthlyMode(false);$('plataformas').scrollIntoView({block:'start'});});
+ document.querySelectorAll('.hero-actions .primary-btn,.site-header a[href="#plataformas"],.mobile-dock a[href="#plataformas"]').forEach(el=>el.addEventListener('click',()=>setMonthlyMode(false)));
+ $('monthlyExample')?.addEventListener('click',()=>window.REEECAP_MONTHLY?.demo(metric));
+ $('readyMonthly')?.addEventListener('click',()=>openMonthly(resultsByPlatform.get(platform)||current));
+ $('dashboardMonthly')?.addEventListener('click',()=>openMonthly(current));
+ $('closeMonthly')?.addEventListener('click',()=>$('monthlyDialog').close());
+ $('monthlyDialog')?.addEventListener('close',()=>setMonthlyMode(false));
  document.addEventListener('reeecap:locale',()=>{selectPlatform(platform);if(current){const n=index;buildStories();index=Math.min(n,stories.length-1);if(!$('recapopOverlay').classList.contains('hidden'))renderStory();if(!$('dashboardOverlay').classList.contains('hidden'))renderDashboard();} });
  window.addEventListener('popstate',()=>{if(overlayHistoryOpen){overlayHistoryOpen=false;closeRecap();}});
  document.querySelectorAll('[data-platform]').forEach(el=>el.addEventListener('click',()=>selectPlatform(el.dataset.platform)));
@@ -391,6 +403,7 @@ function init(){
   if(!e.repeat){if(playing){playing=false;stopClock();$('pauseStory').innerHTML=playSvg;}else startClock();}
   return;
  }
+ if(e.key==='Escape'&&$('monthlyDialog')?.open)return;
  if(e.key==='Escape'){closeRecap();closeDashboard();$('pixModal').classList.add('hidden');}
  if(active){if(e.key==='ArrowRight'){e.preventDefault();goStory(index+1);}if(e.key==='ArrowLeft'){e.preventDefault();goStory(index-1);}}
 },true);
